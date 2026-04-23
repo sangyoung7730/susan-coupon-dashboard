@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>수산인의 날 수산쿠폰 예산 사용 예측</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Malgun Gothic', '맑은 고딕', sans-serif; background: #f0f4f8; padding: 20px; color: #333; }
+  .container { max-width: 1450px; margin: 0 auto; }
+  h1 { text-align: center; color: #1a5276; margin-bottom: 6px; font-size: 24px; }
+  .subtitle { text-align: center; color: #666; font-size: 13px; margin-bottom: 20px; }
+
+  .card {
+    background: #fff; border-radius: 10px; padding: 20px 28px; margin-bottom: 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  }
+
+  /* ── 업로드 ── */
+  .upload-row { display: flex; gap: 20px; flex-wrap: wrap; }
+  .upload-box {
+    flex: 1; min-width: 280px; border: 2px dashed #b0c4de; border-radius: 10px;
+    padding: 20px; text-align: center; cursor: pointer; transition: all 0.2s;
+  }
+  .upload-box:hover { border-color: #2980b9; background: #f7fbff; }
+  .upload-box.loaded { border-color: #27ae60; border-style: solid; background: #f0faf0; }
+  .upload-box .icon { font-size: 28px; margin-bottom: 6px; }
+  .upload-box .title { font-size: 14px; font-weight: bold; color: #1a5276; }
+  .upload-box .desc { font-size: 12px; color: #888; margin-top: 4px; }
+  .upload-box .status { font-size: 12px; color: #27ae60; margin-top: 8px; font-weight: 500; }
+  .upload-box .status.error { color: #c0392b; }
+  .upload-box input[type="file"] { display: none; }
+
+  /* ── 설정 영역 ── */
+  .settings-row { display: flex; align-items: center; gap: 24px; margin-bottom: 16px; flex-wrap: wrap; }
+  .setting-group { display: flex; align-items: center; gap: 8px; }
+  .setting-group label { font-size: 14px; font-weight: bold; color: #1a5276; white-space: nowrap; }
+  .setting-group input {
+    width: 120px; padding: 7px 10px; border: 2px solid #b0c4de; border-radius: 6px;
+    font-size: 15px; text-align: right; font-weight: bold; color: #1a5276;
+  }
+  .setting-group input:focus { outline: none; border-color: #2980b9; box-shadow: 0 0 0 3px rgba(41,128,185,0.15); }
+  .setting-group .unit { font-size: 13px; color: #555; }
+  .setting-group .hint { font-size: 11px; color: #999; }
+  .cap-active { border-color: #e67e22 !important; background: #fffcf5; }
+
+  /* ── 품목 추가 ── */
+  .add-section { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+  .add-section input[type="text"] {
+    padding: 8px 14px; border: 2px solid #b0c4de; border-radius: 6px; font-size: 14px; width: 320px;
+  }
+  .add-section input:focus { outline: none; border-color: #2980b9; }
+  .btn-add {
+    padding: 8px 20px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px;
+    background: #2980b9; color: #fff; cursor: pointer;
+  }
+  .btn-add:hover { background: #2471a3; }
+  .btn-add:disabled { background: #bbb; cursor: not-allowed; }
+  .btn-manual {
+    padding: 8px 18px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px;
+    background: #7c3aed; color: #fff; cursor: pointer;
+  }
+  .btn-manual:hover { background: #6d28d9; }
+
+  /* ── 수동 입력 모달 ── */
+  .manual-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200;
+    display: none; align-items: center; justify-content: center;
+  }
+  .manual-backdrop.show { display: flex; }
+  .manual-modal {
+    background: #fff; border-radius: 12px; padding: 24px 28px; width: 460px; max-width: 92vw;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+  }
+  .manual-modal h3 {
+    color: #1a5276; margin-bottom: 12px; font-size: 17px; display: flex; align-items: center; gap: 8px;
+  }
+  .manual-modal .hint-box {
+    background: #f3e8ff; border-left: 4px solid #7c3aed; padding: 8px 12px; margin-bottom: 16px;
+    font-size: 12px; color: #5b21b6; border-radius: 4px;
+  }
+  .manual-field { margin-bottom: 12px; }
+  .manual-field label {
+    display: block; font-size: 12px; color: #555; margin-bottom: 4px; font-weight: 600;
+  }
+  .manual-field label .req { color: #c0392b; margin-left: 2px; }
+  .manual-field input, .manual-field select {
+    width: 100%; padding: 8px 10px; border: 2px solid #b0c4de; border-radius: 6px;
+    font-size: 14px; font-family: inherit; background: #fff;
+  }
+  .manual-field input:focus, .manual-field select:focus {
+    outline: none; border-color: #7c3aed; box-shadow: 0 0 0 3px rgba(124,58,237,0.15);
+  }
+  .manual-row { display: flex; gap: 10px; }
+  .manual-row .manual-field { flex: 1; }
+  .manual-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .manual-actions .btn-cancel {
+    padding: 8px 20px; border: 2px solid #ddd; background: #fff; color: #555;
+    border-radius: 6px; cursor: pointer; font-weight: 600;
+  }
+  .manual-actions .btn-ok {
+    padding: 8px 22px; background: #7c3aed; color: #fff; border: none; border-radius: 6px;
+    font-weight: bold; cursor: pointer;
+  }
+  .manual-actions .btn-ok:hover { background: #6d28d9; }
+  .manual-error { color: #c0392b; font-size: 12px; min-height: 16px; margin-top: 4px; }
+
+  /* 수동 입력 행 배지 */
+  .badge-manual {
+    display: inline-block; background: #7c3aed; color: #fff; padding: 1px 6px;
+    border-radius: 3px; font-size: 10px; font-weight: bold; margin-left: 4px;
+  }
+
+  /* ── 검색 드롭다운 ── */
+  .search-wrap { position: relative; }
+  .search-results {
+    position: absolute; top: 100%; left: 0; width: 520px; max-height: 260px; overflow-y: auto;
+    background: #fff; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    z-index: 100; display: none;
+  }
+  .search-results.show { display: block; }
+  .search-item {
+    padding: 8px 14px; font-size: 13px; cursor: pointer; border-bottom: 1px solid #f0f0f0;
+    display: flex; justify-content: space-between;
+  }
+  .search-item:hover { background: #eaf2f8; }
+  .search-item .code { color: #2980b9; font-weight: bold; min-width: 60px; }
+  .search-item .name { flex: 1; margin: 0 10px; }
+  .search-item .price { color: #666; white-space: nowrap; }
+
+  /* ── 테이블 ── */
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  thead th {
+    background: #1a5276; color: #fff; padding: 11px 8px; font-size: 12px;
+    position: sticky; top: 0; z-index: 10; cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  thead th:hover { background: #1f6a9a; }
+  thead th .sort-arrow { font-size: 9px; margin-left: 3px; opacity: 0.5; }
+  thead th.sort-active .sort-arrow { opacity: 1; }
+  tbody td { padding: 8px 8px; border-bottom: 1px solid #e8e8e8; font-size: 13px; }
+  tbody tr:hover { background: #eaf2f8; }
+  tbody tr.total-row { background: #f7f9fb; font-weight: bold; }
+  tbody tr.total-row td { border-top: 2px solid #1a5276; font-size: 14px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .center { text-align: center; }
+
+  /* ── 편집 가능 셀 ── */
+  .editable {
+    background: #fffbe6; cursor: text; font-weight: bold; color: #b7791f; min-width: 50px;
+  }
+  .editable:focus { outline: 2px solid #f39c12; background: #fff8e1; }
+  .capped { color: #e67e22 !important; }
+
+  /* ── 삭제 버튼 ── */
+  .btn-del {
+    background: #e74c3c; color: #fff; border: none; border-radius: 4px;
+    padding: 3px 8px; font-size: 11px; cursor: pointer;
+  }
+  .btn-del:hover { background: #c0392b; }
+
+  .total-amount { font-size: 16px; color: #c0392b; }
+
+  /* ── 하단 버튼 ── */
+  .btn-section { text-align: center; margin-top: 20px; }
+  .btn {
+    padding: 12px 32px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px;
+    cursor: pointer; transition: all 0.2s; margin: 0 6px;
+  }
+  .btn-export { background: #27ae60; color: #fff; }
+  .btn-export:hover { background: #219a52; }
+  .btn-print { background: #2980b9; color: #fff; }
+  .btn-print:hover { background: #2471a3; }
+  .btn-clear { background: #e74c3c; color: #fff; }
+  .btn-clear:hover { background: #c0392b; }
+  .btn-save { background: #16a34a; color: #fff; }
+  .btn-save:hover { background: #15803d; }
+  .btn-reset { background: #7c3aed; color: #fff; }
+  .btn-reset:hover { background: #6d28d9; }
+  .info { text-align: center; color: #888; font-size: 12px; margin-top: 14px; }
+
+  /* ── 저장 상태 바 ── */
+  .save-status {
+    display: flex; align-items: center; gap: 12px; justify-content: space-between;
+    padding: 10px 14px; background: #ecfdf5; border: 1px solid #86efac; border-radius: 8px;
+    margin-bottom: 12px; font-size: 12px;
+  }
+  .save-status.empty { background: #f3f4f6; border-color: #d1d5db; color: #6b7280; }
+  .save-status .dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: #22c55e; margin-right: 6px;
+  }
+  .save-status.empty .dot { background: #9ca3af; }
+  .save-status .btn-inline {
+    padding: 5px 12px; font-size: 11px; font-weight: bold; border: none; border-radius: 5px;
+    cursor: pointer; margin-left: 6px;
+  }
+  .save-status .btn-save-inline { background: #16a34a; color: #fff; }
+  .save-status .btn-save-inline:hover { background: #15803d; }
+  .save-status .btn-reset-inline { background: #7c3aed; color: #fff; }
+  .save-status .btn-reset-inline:hover { background: #6d28d9; }
+
+  /* ── 요약 ── */
+  .summary-bar {
+    display: flex; gap: 20px; justify-content: flex-end; align-items: center; margin-top: 12px; flex-wrap: wrap;
+  }
+  .summary-item { text-align: center; }
+  .summary-item .label { font-size: 12px; color: #666; }
+  .summary-item .value { font-size: 20px; font-weight: bold; color: #1a5276; }
+  .summary-item.total .value { color: #c0392b; }
+
+  @media print {
+    .card:first-child, .add-section, .settings-row, .btn-section, .info, .btn-del { display: none !important; }
+    table { box-shadow: none; }
+    thead th { cursor: default; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>수산인의 날 특별전 수산쿠폰 운영품목 및 예산 예측</h1>
+  <div class="subtitle">조합원가 / 매장재고 엑셀 업로드 후 품목을 추가하세요 | 모든 숫자 셀은 직접 수정 가능</div>
+
+  <!-- 저장 상태 바 -->
+  <div class="save-status empty" id="saveStatus">
+    <div>
+      <span class="dot"></span>
+      <span id="saveStatusText">저장된 작업 없음 — 입력 시 자동으로 저장됩니다</span>
+    </div>
+    <div>
+      <button class="btn-inline btn-save-inline" onclick="manualSave()">💾 지금 저장</button>
+      <button class="btn-inline btn-reset-inline" onclick="resetAll()">🔄 초기화</button>
+    </div>
+  </div>
+
+  <!-- 업로드 영역 -->
+  <div class="card">
+    <div class="upload-row">
+      <div class="upload-box" id="priceBox" onclick="document.getElementById('priceFile').click()">
+        <input type="file" id="priceFile" accept=".xlsx,.xls,.csv">
+        <div class="icon">&#128196;</div>
+        <div class="title">조합원가 데이터</div>
+        <div class="desc">생활재번호, 생활재명, 조합원가 포함 엑셀</div>
+        <div class="status" id="priceStatus">파일을 선택하세요</div>
+      </div>
+      <div class="upload-box" id="invBox" onclick="document.getElementById('invFile').click()">
+        <input type="file" id="invFile" accept=".xlsx,.xls,.csv">
+        <div class="icon">&#128230;</div>
+        <div class="title">매장재고 데이터</div>
+        <div class="desc">GmSeq, 매장별 재고수량 포함 엑셀</div>
+        <div class="status" id="invStatus">파일을 선택하세요</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 설정 영역 -->
+  <div class="card">
+    <div class="settings-row">
+      <div class="setting-group">
+        <label>할인율:</label>
+        <input type="text" id="discountRate" value="20" style="width:70px; text-align:center;">
+        <span class="unit">%</span>
+      </div>
+      <div class="setting-group">
+        <label>사용예산 최대:</label>
+        <input type="text" id="maxBudget" value="" placeholder="미설정" style="width:140px;">
+        <span class="unit">원</span>
+        <span class="hint">(설정 시 품목별 사용예산이 이 값을 초과하지 않음)</span>
+      </div>
+      <span id="dateLabel" style="color:#888; font-size:12px; margin-left:auto;"></span>
+    </div>
+    <div class="add-section">
+      <div class="search-wrap">
+        <input type="text" id="searchInput" placeholder="생활재번호 또는 생활재명으로 검색" autocomplete="off">
+        <div class="search-results" id="searchResults"></div>
+      </div>
+      <button class="btn-add" id="btnAdd" disabled>선택 품목 추가</button>
+      <button class="btn-manual" id="btnManual">✏️ 수동 입력 (원본에 없는 품목)</button>
+      <span style="font-size:12px; color:#888;" id="selectedInfo"></span>
+    </div>
+  </div>
+
+  <!-- 수동 입력 모달 -->
+  <div class="manual-backdrop" id="manualBackdrop">
+    <div class="manual-modal">
+      <h3>✏️ 수동 품목 입력</h3>
+      <div class="hint-box">
+        조합원가 데이터 파일에 <b>없는 품목</b>을 직접 입력하는 기능입니다.
+        모든 숫자는 추가 후에도 표에서 직접 수정 가능합니다.
+      </div>
+      <div class="manual-row">
+        <div class="manual-field">
+          <label>생활재번호 <span class="req">*</span></label>
+          <input type="text" id="manCode" placeholder="예: 58198" autocomplete="off">
+        </div>
+        <div class="manual-field" style="flex:0 0 140px">
+          <label>할인여부</label>
+          <select id="manType">
+            <option value="정상가">정상가</option>
+            <option value="할인가">할인가</option>
+          </select>
+        </div>
+      </div>
+      <div class="manual-field">
+        <label>생활재명 <span class="req">*</span></label>
+        <input type="text" id="manName" placeholder="예: 참굴비(1.6kg/20미)" autocomplete="off">
+      </div>
+      <div class="manual-row">
+        <div class="manual-field">
+          <label>조합원가 (원) <span class="req">*</span></label>
+          <input type="text" id="manPrice" placeholder="예: 35,200" inputmode="numeric" autocomplete="off">
+        </div>
+        <div class="manual-field">
+          <label>매장재고 (선택)</label>
+          <input type="text" id="manInv" placeholder="예: 200" inputmode="numeric" autocomplete="off">
+        </div>
+      </div>
+      <div class="manual-error" id="manError"></div>
+      <div class="manual-actions">
+        <button class="btn-cancel" id="btnManCancel">취소</button>
+        <button class="btn-ok" id="btnManOk">추가하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 결과 테이블 -->
+  <table id="mainTable">
+    <thead>
+      <tr>
+        <th style="width:30px">No</th>
+        <th data-col="type" style="width:70px">할인여부 <span class="sort-arrow">&#9650;&#9660;</span></th>
+        <th data-col="code" style="width:80px">생활재번호 <span class="sort-arrow">&#9650;&#9660;</span></th>
+        <th data-col="name">생활재명 <span class="sort-arrow">&#9650;&#9660;</span></th>
+        <th data-col="memberPrice" style="width:90px">조합원가 <span class="sort-arrow">&#9650;&#9660;</span></th>
+        <th data-col="couponPrice" style="width:90px">수산쿠폰가 <span class="sort-arrow">&#9650;&#9660;</span></th>
+        <th data-col="unitBudget" style="width:80px">사용예산 <span class="sort-arrow">&#9650;&#9660;</span></th>
+        <th data-col="targetQty" style="width:80px">목표수량 <span class="sort-arrow">&#9650;&#9660;</span></th>
+        <th data-col="inventory" style="width:80px">매장재고 <span class="sort-arrow">&#9650;&#9660;</span></th>
+        <th data-col="totalByTarget">총사용금액<br>(목표수량) <span class="sort-arrow">&#9650;&#9660;</span></th>
+        <th data-col="totalByInv">총사용금액<br>(목표+매장) <span class="sort-arrow">&#9650;&#9660;</span></th>
+        <th style="width:40px"></th>
+      </tr>
+    </thead>
+    <tbody id="tableBody">
+      <tr><td colspan="11" style="text-align:center; padding:40px; color:#aaa;">품목을 추가하세요</td></tr>
+    </tbody>
+  </table>
+
+  <div class="summary-bar">
+    <div class="summary-item">
+      <div class="label">운영 품목 수</div>
+      <div class="value" id="itemCount">0</div>
+    </div>
+    <div class="summary-item">
+      <div class="label">총 목표수량</div>
+      <div class="value" id="totalQty">0</div>
+    </div>
+    <div class="summary-item">
+      <div class="label">총 매장재고</div>
+      <div class="value" id="totalInv">0</div>
+    </div>
+    <div class="summary-item">
+      <div class="label">총사용금액(목표수량)</div>
+      <div class="value" id="totalAmtTarget" style="color:#1a5276;">0원</div>
+    </div>
+    <div class="summary-item total">
+      <div class="label">총사용금액(목표+매장)</div>
+      <div class="value" id="totalAmtInv">0원</div>
+    </div>
+  </div>
+
+  <div class="btn-section">
+    <button class="btn btn-export" onclick="exportExcel()">엑셀 다운로드</button>
+    <button class="btn btn-print" onclick="window.print()">인쇄</button>
+    <button class="btn btn-save" onclick="manualSave()">💾 저장</button>
+    <button class="btn btn-reset" onclick="resetAll()">🔄 초기화 (업로드·품목·설정 전부)</button>
+    <button class="btn btn-clear" onclick="clearAll()">품목만 삭제</button>
+  </div>
+  <div class="info">
+    입력/수정 시 자동으로 브라우저에 저장됩니다. 브라우저를 닫았다가 다시 열어도 마지막 상태가 유지됩니다.<br>
+    <b>저장</b>은 즉시 저장 · <b>초기화</b>는 업로드 데이터·품목·설정 모두 삭제 · <b>품목만 삭제</b>는 추가된 행만 비움<br>
+    <b>✏️ 수동 입력</b>은 조합원가 데이터에 없는 품목을 직접 추가할 때 사용 (생활재명에 "수동" 배지 표시됨)
+  </div>
+</div>
+
+<script>
+// ── 전역 상태 ──
+let priceMap = {};
+let inventoryMap = {};
+let items = [];
+let selectedItem = null;
+let currentSort = { col: null, asc: true };
+
+// ── 저장/불러오기 ──
+const STORAGE_KEY = 'susanCoupon_v1';
+let saveTimer = null;
+let isRestoring = false;
+
+function getState() {
+  return {
+    version: 1,
+    savedAt: new Date().toISOString(),
+    priceMap,
+    inventoryMap,
+    items,
+    currentSort,
+    discountRate: document.getElementById('discountRate').value,
+    maxBudget: document.getElementById('maxBudget').value,
+    priceStatus: document.getElementById('priceStatus').textContent,
+    priceBoxLoaded: document.getElementById('priceBox').classList.contains('loaded'),
+    invStatus: document.getElementById('invStatus').textContent,
+    invBoxLoaded: document.getElementById('invBox').classList.contains('loaded'),
+  };
+}
+
+function saveState() {
+  if (isRestoring) return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(getState()));
+    updateSaveStatusBar();
+  } catch (e) {
+    console.warn('저장 실패:', e.message);
+    document.getElementById('saveStatusText').textContent = '⚠ 저장 실패: ' + e.message + ' (용량 초과 가능)';
+  }
+}
+
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveState, 400);
+}
+
+function manualSave() {
+  saveState();
+  const t = document.getElementById('saveStatusText');
+  const orig = t.textContent;
+  t.textContent = '✅ 저장 완료 — ' + new Date().toLocaleTimeString('ko-KR');
+  setTimeout(() => { updateSaveStatusBar(); }, 2000);
+}
+
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function updateSaveStatusBar() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  const bar = document.getElementById('saveStatus');
+  const txt = document.getElementById('saveStatusText');
+  if (!raw) {
+    bar.classList.add('empty');
+    txt.textContent = '저장된 작업 없음 — 입력 시 자동으로 저장됩니다';
+    return;
+  }
+  try {
+    const st = JSON.parse(raw);
+    const parts = [];
+    if (st.items?.length) parts.push(`품목 ${st.items.length}개`);
+    const priceCount = Object.keys(st.priceMap || {}).length;
+    if (priceCount) parts.push(`조합원가 ${priceCount.toLocaleString()}건`);
+    const invCount = Object.keys(st.inventoryMap || {}).length;
+    if (invCount) parts.push(`재고 ${invCount.toLocaleString()}건`);
+    bar.classList.remove('empty');
+    txt.textContent = `💾 저장됨 · ${fmtDate(st.savedAt)} · ${parts.join(' · ') || '설정값만'}`;
+  } catch {
+    bar.classList.add('empty');
+    txt.textContent = '저장된 작업 없음';
+  }
+}
+
+function loadState() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) { updateSaveStatusBar(); return; }
+  try {
+    const st = JSON.parse(raw);
+    isRestoring = true;
+    priceMap = st.priceMap || {};
+    inventoryMap = st.inventoryMap || {};
+    items = Array.isArray(st.items) ? st.items : [];
+    currentSort = st.currentSort || { col: null, asc: true };
+    if (st.discountRate != null) document.getElementById('discountRate').value = st.discountRate;
+    if (st.maxBudget != null) document.getElementById('maxBudget').value = st.maxBudget;
+    if (st.maxBudget) document.getElementById('maxBudget').classList.add('cap-active');
+    if (st.priceBoxLoaded) {
+      document.getElementById('priceBox').classList.add('loaded');
+      document.getElementById('priceStatus').textContent = st.priceStatus || '저장된 데이터 복원';
+      document.getElementById('btnAdd').disabled = false;
+    }
+    if (st.invBoxLoaded) {
+      document.getElementById('invBox').classList.add('loaded');
+      document.getElementById('invStatus').textContent = st.invStatus || '저장된 데이터 복원';
+    }
+    isRestoring = false;
+    updateSaveStatusBar();
+  } catch (e) {
+    console.warn('복원 실패:', e.message);
+    isRestoring = false;
+  }
+}
+
+function resetAll() {
+  if (!confirm('⚠ 초기화하면 업로드한 데이터·추가한 품목·설정값이 모두 사라집니다.\n\n계속하시겠습니까?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  priceMap = {};
+  inventoryMap = {};
+  items = [];
+  selectedItem = null;
+  currentSort = { col: null, asc: true };
+  document.getElementById('discountRate').value = '20';
+  document.getElementById('maxBudget').value = '';
+  document.getElementById('maxBudget').classList.remove('cap-active');
+  document.getElementById('priceBox').classList.remove('loaded');
+  document.getElementById('priceStatus').textContent = '파일을 선택하세요';
+  document.getElementById('priceStatus').className = 'status';
+  document.getElementById('invBox').classList.remove('loaded');
+  document.getElementById('invStatus').textContent = '파일을 선택하세요';
+  document.getElementById('invStatus').className = 'status';
+  document.getElementById('btnAdd').disabled = true;
+  document.getElementById('searchInput').value = '';
+  document.getElementById('selectedInfo').textContent = '';
+  renderTable();
+  updateSaveStatusBar();
+}
+
+// ── 날짜 ──
+const today = new Date();
+document.getElementById('dateLabel').textContent =
+  today.getFullYear() + '/' + (today.getMonth()+1) + '/' + today.getDate() + ' 현재';
+
+// ── 유틸 ──
+function fmt(n) { return n != null ? n.toLocaleString('ko-KR') : '-'; }
+function parseNum(s) { return parseInt(String(s).replace(/[^0-9-]/g, ''), 10) || 0; }
+function getRate() { return (parseFloat(document.getElementById('discountRate').value) || 20) / 100; }
+function getMaxBudget() {
+  const v = parseNum(document.getElementById('maxBudget').value);
+  return v > 0 ? v : null;
+}
+
+// ── 사용예산 최대값 입력 포맷 ──
+document.getElementById('maxBudget').addEventListener('input', function() {
+  const raw = parseNum(this.value);
+  if (raw > 0) {
+    const cursor = this.selectionStart;
+    const oldLen = this.value.length;
+    this.value = fmt(raw);
+    const newLen = this.value.length;
+    this.setSelectionRange(cursor + (newLen - oldLen), cursor + (newLen - oldLen));
+    this.classList.add('cap-active');
+  } else {
+    this.classList.remove('cap-active');
+  }
+  recalcAllFromUI();
+  scheduleSave();
+});
+
+// ── HTML 테이블 파싱 (EUC-KR .xls 대응) ──
+function parseHtmlTable(htmlText) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(htmlText, 'text/html');
+  const tables = doc.querySelectorAll('table');
+  const allRows = [];
+  tables.forEach(tbl => {
+    tbl.querySelectorAll('tr').forEach(tr => {
+      const cells = [];
+      tr.querySelectorAll('td, th').forEach(td => {
+        const text = td.textContent.trim();
+        const numStr = text.replace(/,/g, '');
+        const num = parseFloat(numStr);
+        cells.push(!isNaN(num) && numStr !== '' && /^-?[\d.]+$/.test(numStr) ? num : text);
+      });
+      if (cells.length > 0) allRows.push(cells);
+    });
+  });
+  return allRows;
+}
+
+// ── 파일 읽기: .xls(HTML) vs .xlsx 자동 감지 ──
+function readFileUniversal(arrayBuffer, callback) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const head = String.fromCharCode(...bytes.slice(0, 50));
+  const isHtml = /<!DOCTYPE|<HTML|<html/i.test(head);
+  if (isHtml) {
+    let text;
+    try { text = new TextDecoder('euc-kr').decode(bytes); } catch(e) { text = new TextDecoder('utf-8').decode(bytes); }
+    callback(parseHtmlTable(text));
+  } else {
+    const wb = XLSX.read(bytes, { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    callback(XLSX.utils.sheet_to_json(ws, { header: 1, defval: null }));
+  }
+}
+
+// ── 조합원가 데이터 업로드 ──
+document.getElementById('priceFile').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('priceStatus');
+  statusEl.textContent = '읽는 중...';
+  statusEl.className = 'status';
+
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    try {
+      readFileUniversal(ev.target.result, function(rows) {
+        let headerIdx = -1, colMap = {};
+        for (let i = 0; i < Math.min(rows.length, 15); i++) {
+          const r = rows[i];
+          if (!r) continue;
+          const cells = r.map(c => String(c || ''));
+          const codeIdx = cells.findIndex(c => c.includes('생활재번호'));
+          const nameIdx = cells.findIndex(c => c.includes('생활재명'));
+          let priceIdx = cells.findIndex(c => c === '조합원 NET' || c === '조합원NET');
+          let vatIdx = cells.findIndex(c => c === '조합원 VAT' || c === '조합원VAT');
+          if (priceIdx < 0) priceIdx = cells.findIndex(c => c.includes('조합원') && (c.includes('NET') || c.includes('가')));
+          const cat1Idx = cells.findIndex(c => c === '대분류');
+          const cat2Idx = cells.findIndex(c => c === '중분류');
+          const oldPriceIdx = cells.findIndex(c => c === '기존가격');
+          if (codeIdx >= 0 && nameIdx >= 0 && priceIdx >= 0) {
+            headerIdx = i;
+            colMap = { code: codeIdx, name: nameIdx, price: priceIdx, vat: vatIdx, cat1: cat1Idx, cat2: cat2Idx, oldPrice: oldPriceIdx };
+            break;
+          }
+        }
+        if (headerIdx < 0) throw new Error('생활재번호, 생활재명, 조합원 NET 열을 찾을 수 없습니다.');
+
+        priceMap = {};
+        let count = 0;
+        for (let i = headerIdx + 1; i < rows.length; i++) {
+          const r = rows[i];
+          if (!r) continue;
+          const code = r[colMap.code];
+          if (code == null || code === '') continue;
+          const name = String(r[colMap.name] || '').trim();
+          const net = parseFloat(String(r[colMap.price]).replace(/,/g, '')) || 0;
+          const vat = colMap.vat >= 0 ? (parseFloat(String(r[colMap.vat]).replace(/,/g, '')) || 0) : 0;
+          const cat1 = colMap.cat1 >= 0 ? String(r[colMap.cat1] || '') : '';
+          const cat2 = colMap.cat2 >= 0 ? String(r[colMap.cat2] || '') : '';
+          if (net <= 0) continue;
+          const oldPrice = colMap.oldPrice >= 0 ? (parseFloat(String(r[colMap.oldPrice]).replace(/,/g, '')) || 0) : 0;
+          const isDiscount = oldPrice > 0;
+          priceMap[code] = { code, name, memberPrice: net + vat, category: cat1 + (cat2 ? '/' + cat2 : ''), isDiscount };
+          count++;
+        }
+        if (count === 0) throw new Error('유효한 품목 데이터를 찾을 수 없습니다.');
+
+        statusEl.textContent = `${file.name} - ${count}개 품목 로드 완료`;
+        document.getElementById('priceBox').classList.add('loaded');
+        document.getElementById('btnAdd').disabled = false;
+        recalcAll();
+        scheduleSave();
+      });
+    } catch (err) {
+      statusEl.textContent = '오류: ' + err.message;
+      statusEl.className = 'status error';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  this.value = '';
+});
+
+// ── 매장재고 데이터 업로드 ──
+document.getElementById('invFile').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('invStatus');
+  statusEl.textContent = '읽는 중...';
+  statusEl.className = 'status';
+
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    try {
+      readFileUniversal(ev.target.result, function(rows) {
+        let headerIdx = -1;
+        for (let i = 0; i < Math.min(rows.length, 10); i++) {
+          const r = rows[i];
+          if (!r) continue;
+          const first = String(r[0] || '');
+          if (first === 'GmSeq' || first.includes('생활재번호')) { headerIdx = i; break; }
+        }
+        if (headerIdx < 0) throw new Error('GmSeq(생활재번호) 헤더를 찾을 수 없습니다.');
+
+        inventoryMap = {};
+        let count = 0;
+        for (let i = headerIdx + 1; i < rows.length; i++) {
+          const r = rows[i];
+          if (!r) continue;
+          const code = r[0];
+          if (code == null || code === '') continue;
+          let total = 0;
+          for (let c = 4; c < r.length; c++) {
+            const v = parseFloat(String(r[c]).replace(/,/g, ''));
+            if (!isNaN(v) && v > 0) total += v;
+          }
+          inventoryMap[code] = total;
+          count++;
+        }
+        if (count === 0) throw new Error('유효한 재고 데이터를 찾을 수 없습니다.');
+
+        statusEl.textContent = `${file.name} - ${count}개 품목 재고 로드 완료`;
+        document.getElementById('invBox').classList.add('loaded');
+        recalcAll();
+        scheduleSave();
+      });
+    } catch (err) {
+      statusEl.textContent = '오류: ' + err.message;
+      statusEl.className = 'status error';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  this.value = '';
+});
+
+// ── 품목 검색 ──
+const searchInput = document.getElementById('searchInput');
+const searchResults = document.getElementById('searchResults');
+
+searchInput.addEventListener('input', function() {
+  const q = this.value.trim();
+  selectedItem = null;
+  document.getElementById('selectedInfo').textContent = '';
+  if (q.length < 1 || Object.keys(priceMap).length === 0) {
+    searchResults.classList.remove('show'); return;
+  }
+  const matches = [];
+  for (const [code, info] of Object.entries(priceMap)) {
+    if (String(code).includes(q) || info.name.includes(q) || info.category.includes(q))
+      matches.push(info);
+    if (matches.length >= 30) break;
+  }
+  if (matches.length === 0) {
+    searchResults.innerHTML = '<div style="padding:12px;color:#999;text-align:center;">검색 결과 없음</div>';
+  } else {
+    searchResults.innerHTML = matches.map(m =>
+      `<div class="search-item" data-code="${m.code}">
+        <span class="code">${m.code}</span>
+        <span class="name">${m.name}</span>
+        <span class="price">${fmt(m.memberPrice)}원</span>
+      </div>`
+    ).join('');
+    searchResults.querySelectorAll('.search-item').forEach(el => {
+      el.addEventListener('click', () => {
+        selectedItem = priceMap[el.dataset.code];
+        searchInput.value = selectedItem.name;
+        searchResults.classList.remove('show');
+        document.getElementById('selectedInfo').textContent =
+          `[${selectedItem.code}] ${selectedItem.name} - 조합원가: ${fmt(selectedItem.memberPrice)}원`;
+      });
+    });
+  }
+  searchResults.classList.add('show');
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.search-wrap')) searchResults.classList.remove('show');
+});
+searchInput.addEventListener('focus', () => {
+  if (searchInput.value.trim().length >= 1) searchInput.dispatchEvent(new Event('input'));
+});
+
+// ── 품목 추가 ──
+document.getElementById('btnAdd').addEventListener('click', () => {
+  if (!selectedItem) return;
+  if (items.find(it => it.code == selectedItem.code)) { alert('이미 추가된 품목입니다.'); return; }
+
+  const rate = getRate();
+  const maxCap = getMaxBudget();
+  const inv = inventoryMap[selectedItem.code] || null;
+  const rawBudget = Math.round(selectedItem.memberPrice * rate);
+  const unitBudget = (maxCap !== null && rawBudget > maxCap) ? maxCap : rawBudget;
+  const couponPrice = selectedItem.memberPrice - unitBudget;
+
+  items.push({
+    type: selectedItem.isDiscount ? '할인가' : '정상가',
+    code: selectedItem.code,
+    name: selectedItem.name,
+    memberPrice: selectedItem.memberPrice,
+    couponPrice: couponPrice,
+    unitBudget: unitBudget,
+    budgetCapped: maxCap !== null && rawBudget > maxCap,
+    targetQty: inv != null ? inv : 0,
+    inventory: inv,
+    totalByTarget: 0,
+    totalByInv: 0
+  });
+  recalcItem(items.length - 1);
+
+  selectedItem = null;
+  searchInput.value = '';
+  document.getElementById('selectedInfo').textContent = '';
+  renderTable();
+  scheduleSave();
+});
+
+// ── 수동 입력 기능 ──
+const manualBackdrop = document.getElementById('manualBackdrop');
+const manCode = document.getElementById('manCode');
+const manName = document.getElementById('manName');
+const manPrice = document.getElementById('manPrice');
+const manInv = document.getElementById('manInv');
+const manType = document.getElementById('manType');
+const manError = document.getElementById('manError');
+
+function openManualModal(prefillName) {
+  manCode.value = ''; manName.value = prefillName || ''; manPrice.value = '';
+  manInv.value = ''; manType.value = '정상가'; manError.textContent = '';
+  manualBackdrop.classList.add('show');
+  setTimeout(() => manCode.focus(), 50);
+}
+function closeManualModal() { manualBackdrop.classList.remove('show'); }
+
+document.getElementById('btnManual').addEventListener('click', () => {
+  // 검색창에 입력된 내용이 있으면 생활재명으로 미리 채움
+  openManualModal(searchInput.value.trim());
+});
+document.getElementById('btnManCancel').addEventListener('click', closeManualModal);
+manualBackdrop.addEventListener('click', (e) => {
+  if (e.target === manualBackdrop) closeManualModal();
+});
+
+// 조합원가/재고 입력 시 자동 숫자 포맷
+[manPrice, manInv].forEach(el => {
+  el.addEventListener('input', function() {
+    const raw = parseNum(this.value);
+    this.value = raw > 0 ? fmt(raw) : '';
+  });
+});
+
+document.getElementById('btnManOk').addEventListener('click', () => {
+  const code = manCode.value.trim();
+  const name = manName.value.trim();
+  const price = parseNum(manPrice.value);
+  const invRaw = manInv.value.trim();
+  const inv = invRaw ? parseNum(invRaw) : null;
+  const type = manType.value;
+
+  // 검증
+  if (!code) { manError.textContent = '생활재번호를 입력하세요.'; manCode.focus(); return; }
+  if (!name) { manError.textContent = '생활재명을 입력하세요.'; manName.focus(); return; }
+  if (price <= 0) { manError.textContent = '조합원가를 0보다 큰 값으로 입력하세요.'; manPrice.focus(); return; }
+  if (items.find(it => String(it.code) == String(code))) {
+    manError.textContent = `이미 추가된 품목입니다 (번호 ${code}).`; return;
+  }
+
+  // 계산
+  const rate = getRate();
+  const maxCap = getMaxBudget();
+  const rawBudget = Math.round(price * rate);
+  const unitBudget = (maxCap !== null && rawBudget > maxCap) ? maxCap : rawBudget;
+  const couponPrice = price - unitBudget;
+
+  items.push({
+    type, code, name, memberPrice: price,
+    couponPrice, unitBudget,
+    budgetCapped: maxCap !== null && rawBudget > maxCap,
+    targetQty: inv != null ? inv : 0,
+    inventory: inv,
+    totalByTarget: 0, totalByInv: 0,
+    manual: true, // 수동 입력 플래그
+  });
+  recalcItem(items.length - 1);
+
+  closeManualModal();
+  renderTable();
+  scheduleSave();
+});
+
+// 수동 입력 모달에서 Enter 키로 제출
+[manCode, manName, manPrice, manInv].forEach(el => {
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('btnManOk').click(); }
+    if (e.key === 'Escape') closeManualModal();
+  });
+});
+
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const first = searchResults.querySelector('.search-item');
+    if (first) first.click();
+    else if (selectedItem) document.getElementById('btnAdd').click();
+  }
+});
+
+// ── 계산 ──
+function recalcItem(idx) {
+  const it = items[idx];
+  const rate = getRate();
+  const maxCap = getMaxBudget();
+  const rawBudget = Math.round(it.memberPrice * rate);
+  it.unitBudget = (maxCap !== null && rawBudget > maxCap) ? maxCap : rawBudget;
+  it.couponPrice = it.memberPrice - it.unitBudget;
+  it.budgetCapped = maxCap !== null && rawBudget > maxCap;
+  it.totalByTarget = it.unitBudget * it.targetQty;
+  it.totalByInv = it.unitBudget * (it.targetQty + (it.inventory != null ? it.inventory : 0));
+}
+
+function recalcAll() {
+  items.forEach((it, i) => {
+    if (inventoryMap[it.code] !== undefined) it.inventory = inventoryMap[it.code];
+    if (priceMap[it.code]) it.memberPrice = priceMap[it.code].memberPrice;
+    recalcItem(i);
+  });
+  renderTable();
+}
+
+// 할인율/최대값 변경 시 → 사용예산/쿠폰가 재계산 (수동 편집값 초기화)
+function recalcAllFromUI() {
+  items.forEach((_, i) => recalcItem(i));
+  renderTable();
+}
+
+document.getElementById('discountRate').addEventListener('input', () => { recalcAllFromUI(); scheduleSave(); });
+
+// ── 정렬 ──
+function sortItems(arr) {
+  if (!currentSort.col) return arr;
+  const sorted = [...arr];
+  const col = currentSort.col;
+  const asc = currentSort.asc;
+  sorted.sort((a, b) => {
+    let va = a[col], vb = b[col];
+    if (typeof va === 'string') return asc ? va.localeCompare(vb, 'ko') : vb.localeCompare(va, 'ko');
+    va = va || 0; vb = vb || 0;
+    return asc ? va - vb : vb - va;
+  });
+  return sorted;
+}
+
+document.querySelectorAll('thead th[data-col]').forEach(th => {
+  th.addEventListener('click', () => {
+    const col = th.dataset.col;
+    if (currentSort.col === col) currentSort.asc = !currentSort.asc;
+    else { currentSort.col = col; currentSort.asc = (col === 'name' || col === 'type'); }
+    renderTable();
+    scheduleSave();
+  });
+});
+
+// ── 렌더링 ──
+function renderTable() {
+  const tbody = document.getElementById('tableBody');
+  if (items.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="12" style="text-align:center; padding:40px; color:#aaa;">품목을 추가하세요</td></tr>';
+    document.getElementById('itemCount').textContent = '0';
+    document.getElementById('totalQty').textContent = '0';
+    document.getElementById('totalInv').textContent = '0';
+    document.getElementById('totalAmtTarget').textContent = '0원';
+    document.getElementById('totalAmtInv').textContent = '0원';
+    return;
+  }
+
+  const sorted = sortItems(items);
+  let html = '';
+  let sumQty = 0, sumInv = 0, sumAmtTarget = 0, sumAmtInv = 0;
+
+  sorted.forEach((it, i) => {
+    sumQty += it.targetQty;
+    sumInv += (it.inventory != null ? it.inventory : 0);
+    sumAmtTarget += it.totalByTarget;
+    sumAmtInv += it.totalByInv;
+    const oi = items.indexOf(it);
+    const cappedClass = it.budgetCapped ? ' capped' : '';
+
+    html += `<tr>
+      <td class="center">${i + 1}</td>
+      <td class="center">${it.type}</td>
+      <td class="num">${it.code}</td>
+      <td>${it.name}${it.manual ? '<span class="badge-manual">수동</span>' : ''}</td>
+      <td class="num editable" contenteditable="true"
+          data-idx="${oi}" data-field="memberPrice"
+          onblur="onCellEdit(this)" onkeydown="cellKey(event)">${fmt(it.memberPrice)}</td>
+      <td class="num editable" contenteditable="true"
+          data-idx="${oi}" data-field="couponPrice"
+          onblur="onCellEdit(this)" onkeydown="cellKey(event)">${fmt(it.couponPrice)}</td>
+      <td class="num editable${cappedClass}" contenteditable="true"
+          data-idx="${oi}" data-field="unitBudget"
+          onblur="onCellEdit(this)" onkeydown="cellKey(event)">${fmt(it.unitBudget)}</td>
+      <td class="num editable" contenteditable="true"
+          data-idx="${oi}" data-field="targetQty"
+          onblur="onCellEdit(this)" onkeydown="cellKey(event)">${fmt(it.targetQty)}</td>
+      <td class="num editable" contenteditable="true"
+          data-idx="${oi}" data-field="inventory"
+          onblur="onCellEdit(this)" onkeydown="cellKey(event)">${it.inventory != null ? fmt(it.inventory) : '-'}</td>
+      <td class="num" style="font-weight:bold; color:#1a5276;">${fmt(it.totalByTarget)}</td>
+      <td class="num" style="font-weight:bold; color:#c0392b;">${fmt(it.totalByInv)}</td>
+      <td class="center"><button class="btn-del" onclick="removeItem(${oi})">X</button></td>
+    </tr>`;
+  });
+
+  html += `<tr class="total-row">
+    <td></td><td></td><td></td><td></td><td></td><td></td>
+    <td class="num">합계</td>
+    <td class="num">${fmt(sumQty)}</td>
+    <td class="num">${fmt(sumInv)}</td>
+    <td class="num" style="color:#1a5276;">${fmt(sumAmtTarget)}</td>
+    <td class="num total-amount">${fmt(sumAmtInv)}</td>
+    <td></td>
+  </tr>`;
+
+  tbody.innerHTML = html;
+
+  document.getElementById('itemCount').textContent = items.length;
+  document.getElementById('totalQty').textContent = fmt(sumQty);
+  document.getElementById('totalInv').textContent = fmt(sumInv);
+  document.getElementById('totalAmtTarget').textContent = fmt(sumAmtTarget) + '원';
+  document.getElementById('totalAmtInv').textContent = fmt(sumAmtInv) + '원';
+
+  document.querySelectorAll('thead th[data-col]').forEach(th => {
+    th.classList.remove('sort-active');
+    const arrow = th.querySelector('.sort-arrow');
+    if (arrow) arrow.innerHTML = '&#9650;&#9660;';
+    if (th.dataset.col === currentSort.col) {
+      th.classList.add('sort-active');
+      if (arrow) arrow.innerHTML = currentSort.asc ? '&#9650;' : '&#9660;';
+    }
+  });
+}
+
+// ── 셀 편집 처리 ──
+function cellKey(e) { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }
+
+function onCellEdit(el) {
+  const idx = parseInt(el.dataset.idx);
+  const field = el.dataset.field;
+  const val = parseNum(el.textContent);
+  const it = items[idx];
+  const maxCap = getMaxBudget();
+
+  switch (field) {
+    case 'memberPrice':
+      // 조합원가 직접 수정 → 쿠폰가/사용예산 재계산
+      it.memberPrice = Math.max(0, val);
+      const rawBudget = Math.round(it.memberPrice * getRate());
+      it.unitBudget = (maxCap !== null && rawBudget > maxCap) ? maxCap : rawBudget;
+      it.couponPrice = it.memberPrice - it.unitBudget;
+      it.budgetCapped = maxCap !== null && rawBudget > maxCap;
+      break;
+
+    case 'couponPrice':
+      // 수산쿠폰가 직접 수정 → 사용예산 = 조합원가 - 쿠폰가
+      it.couponPrice = Math.max(0, val);
+      it.unitBudget = it.memberPrice - it.couponPrice;
+      if (maxCap !== null && it.unitBudget > maxCap) {
+        it.unitBudget = maxCap;
+        it.couponPrice = it.memberPrice - maxCap;
+      }
+      it.budgetCapped = maxCap !== null && it.unitBudget >= maxCap;
+      break;
+
+    case 'unitBudget':
+      // 사용예산 직접 수정 → 최대값 cap 적용
+      it.unitBudget = Math.max(0, val);
+      if (maxCap !== null && it.unitBudget > maxCap) it.unitBudget = maxCap;
+      it.couponPrice = it.memberPrice - it.unitBudget;
+      it.budgetCapped = maxCap !== null && it.unitBudget >= maxCap;
+      break;
+
+    case 'targetQty':
+      it.targetQty = Math.max(0, val);
+      break;
+
+    case 'inventory':
+      it.inventory = val >= 0 ? val : null;
+      break;
+  }
+
+  it.totalByTarget = it.unitBudget * it.targetQty;
+  it.totalByInv = it.unitBudget * (it.targetQty + (it.inventory != null ? it.inventory : 0));
+  renderTable();
+  scheduleSave();
+}
+
+// ── 품목 삭제 ──
+function removeItem(idx) { items.splice(idx, 1); renderTable(); scheduleSave(); }
+
+// ── 전체 삭제 ──
+function clearAll() {
+  if (items.length > 0 && !confirm('추가된 품목(행)만 삭제합니다. 업로드한 조합원가/재고 데이터와 설정은 유지됩니다.\n\n계속하시겠습니까?')) return;
+  items = [];
+  renderTable();
+  scheduleSave();
+}
+
+// ── 엑셀 내보내기 ──
+function exportExcel() {
+  if (items.length === 0) { alert('추가된 품목이 없습니다.'); return; }
+  const dateStr = today.getFullYear() + '/' + (today.getMonth()+1) + '/' + today.getDate();
+  let sumQty = 0, sumAmtT = 0, sumAmtI = 0;
+  const maxCap = getMaxBudget();
+
+  const wsData = [
+    ['수산인의 날 특별전 수산쿠폰 운영품목 및 예산 예측'],
+    [null, null, null, null, null, null, null, null, null, dateStr + ' 현재'],
+    ['할인여부', '생활재번호', '생활재명', '조합원가', '수산쿠폰가', '사용예산', '목표수량', '매장재고', '총사용금액(목표수량)', '총사용금액(목표+매장)'],
+  ];
+
+  const sorted = sortItems(items);
+  sorted.forEach(it => {
+    sumQty += it.targetQty;
+    sumAmtT += it.totalByTarget;
+    sumAmtI += it.totalByInv;
+    wsData.push([
+      it.type, it.code, it.name, it.memberPrice, it.couponPrice,
+      it.unitBudget, it.targetQty, it.inventory != null ? it.inventory : '', it.totalByTarget, it.totalByInv
+    ]);
+  });
+
+  wsData.push([null, null, null, null, null, null, '합계', null, sumAmtT, sumAmtI]);
+  if (maxCap) wsData.push([null, null, null, null, null, '사용예산 최대: ' + fmt(maxCap) + '원']);
+
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  ws['!cols'] = [{wch:10},{wch:12},{wch:36},{wch:12},{wch:12},{wch:10},{wch:10},{wch:10},{wch:18},{wch:18}];
+
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  for (let r = 3; r <= range.e.r; r++) {
+    for (const c of [3,4,5,6,7,8,9]) {
+      const addr = XLSX.utils.encode_cell({r, c});
+      if (ws[addr] && typeof ws[addr].v === 'number') ws[addr].z = '#,##0';
+    }
+  }
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '예산예측');
+  XLSX.writeFile(wb, '수산쿠폰_예산사용예측_결과.xlsx');
+}
+
+// ── 페이지 로드 시 저장된 상태 복원 ──
+loadState();
+renderTable();
+</script>
+</body>
+</html>
